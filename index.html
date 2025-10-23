@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Captcha Solver</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="description" content="Minimal web app that displays and solves a captcha from ?url=...; defaults to sample.png">
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #141a2e;
+      --text: #e8ecf1;
+      --muted: #9aa6b2;
+      --accent: #6aa6ff;
+      --ok: #37d67a;
+      --warn: #ffcc66;
+      --err: #ff6b6b;
+      --border: #223157;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 10% 0%, #0f1630 0%, var(--bg) 55%) no-repeat fixed;
+      color: var(--text);
+    }
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 24px 16px 56px;
+    }
+    header h1 {
+      margin: 8px 0 6px;
+      font-size: 24px;
+      letter-spacing: 0.2px;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.03);
+    }
+    .row {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .col {
+      flex: 1 1 360px;
+      min-width: 300px;
+    }
+    .label {
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .imageWrap {
+      position: relative;
+      background: #0a0f20;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      min-height: 160px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .imageWrap img {
+      max-width: 100%;
+      max-height: 360px;
+      width: auto;
+      height: auto;
+      image-rendering: -webkit-optimize-contrast;
+      image-rendering: crisp-edges;
+      display: block;
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 10px;
+      word-break: break-all;
+    }
+    a, a:visited { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .statusLine {
+      font-size: 13px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+    .result {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 18px;
+      padding: 10px 12px;
+      background: #0c1226;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      word-break: break-word;
+      min-height: 42px;
+      display: grid;
+      align-items: center;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      margin-left: 8px;
+    }
+    .progressBar {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .progressFill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #8fd3ff);
+      transition: width .2s ease;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    footer {
+      margin-top: 26px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .err { color: var(--err); }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f7f9fc;
+        --panel: #ffffff;
+        --text: #0f172a;
+        --muted: #4b5563;
+        --accent: #0b6bff;
+        --border: #e5e7eb;
+      }
+      body { background: #f2f6fc; }
+      .imageWrap { background: #f6f8fc; }
+      .result { background: #f7f9fe; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Captcha Solver <span class="tag">client-side</span></h1>
+      <p>Pass an image via ?url=https://.../image.png — defaults to sample.png</p>
+    </header>
+
+    <section class="panel">
+      <div class="row">
+        <div class="col">
+          <div class="label">Captcha image</div>
+          <div class="imageWrap">
+            <img id="captchaImg" alt="Captcha image" crossorigin="anonymous">
+          </div>
+          <div class="meta">
+            URL: <a id="imgLink" target="_blank" rel="noopener noreferrer"></a>
+          </div>
+          <div class="hint">Tip: For OCR to work across domains, the image server must allow CORS (Access-Control-Allow-Origin).</div>
+        </div>
+
+        <div class="col">
+          <div class="label">Status</div>
+          <div class="statusLine" id="status">Waiting for image…</div>
+          <div class="progressBar"><div class="progressFill" id="progressFill"></div></div>
+
+          <div class="label" style="margin-top:16px;">Solved text</div>
+          <div class="result" id="result">—</div>
+          <div class="hint">Guaranteed to display a result placeholder within 15 seconds.</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      MIT Licensed. No servers, no tracking. Runs entirely in your browser.
+    </footer>
+  </div>
+
+  <!-- Tesseract.js (OCR engine). Loaded via CDN to keep the repo minimal. -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" integrity="sha384-Sl3dwM+JbG0B9Haa9+9jQCq3AePzlJ2paTc/Gl9+s4bC1a6L8LAvNdo5iCwKqlxS" crossorigin="anonymous"></script>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const img = $("captchaImg");
+      const imgLink = $("imgLink");
+      const statusEl = $("status");
+      const progressFill = $("progressFill");
+      const resultEl = $("result");
+
+      const defaultUrl = "sample.png";
+      const params = new URLSearchParams(location.search);
+      const url = (params.get("url") || defaultUrl).trim();
+
+      // Show chosen URL and load the image
+      imgLink.textContent = url;
+      imgLink.href = url;
+      img.src = url;
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.classList.remove("ok", "warn", "err");
+        if (kind) statusEl.classList.add(kind);
+      }
+      function setProgress(value) {
+        const v = Math.max(0, Math.min(1, value || 0));
+        progressFill.style.width = (v * 100).toFixed(0) + "%";
+      }
+      function setResult(text) {
+        resultEl.textContent = text && text.trim().length ? text.trim() : "(empty)";
+      }
+
+      img.addEventListener("error", () => {
+        setStatus("Failed to load image. Check the URL.", "err");
+        setResult("ERROR");
+        setProgress(0);
+      });
+
+      img.addEventListener("load", () => {
+        // Begin OCR as soon as the image is loaded
+        setStatus("Initializing OCR…");
+        setProgress(0.05);
+        solve(url).catch(err => {
+          console.error(err);
+          setStatus("OCR error", "err");
+          setResult("ERROR");
+          setProgress(0);
+        });
+      });
+
+      async function solve(source) {
+        // A timer to guarantee a visible result within 15 seconds
+        // We display a placeholder if OCR takes too long, and then update with the real result once ready.
+        const TIMEOUT_MS = 14000; // leave a buffer for layout; requirement: within 15s
+        let resolvedInTime = false;
+
+        const timeoutPromise = new Promise((resolve) => {
+          setTimeout(() => {
+            if (!resolvedInTime) {
+              setStatus("Taking longer than expected — showing placeholder.", "warn");
+              setResult("TIMEOUT");
+              setProgress(1);
+            }
+            resolve(null);
+          }, TIMEOUT_MS);
+        });
+
+        const ocrPromise = (async () => {
+          // Use Tesseract worker for better control and performance
+          const worker = await Tesseract.createWorker({
+            logger: m => {
+              if (m && typeof m.progress === "number") {
+                setStatus(m.status ? m.status : "Processing…");
+                setProgress(Math.max(0.1, m.progress));
+              }
+            }
+          });
+
+          // Load and init English language
+          await worker.loadLanguage("eng");
+          await worker.initialize("eng");
+          // Prefer single word/line for typical captchas and a tight whitelist
+          await worker.setParameters({
+            tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+            tessedit_pageseg_mode: 7 // single text line (8 = single word); 7 is usually more forgiving
+          });
+
+          // Recognize from URL. For cross-origin images, server must allow CORS.
+          const { data } = await worker.recognize(source);
+          await worker.terminate();
+
+          const text = (data && data.text) ? data.text.trim() : "";
+          return text;
+        })();
+
+        const text = await Promise.race([ocrPromise, timeoutPromise]);
+
+        if (text !== null && text !== undefined) {
+          resolvedInTime = true;
+          if (text.length) {
+            setResult(text);
+            setStatus("Done", "ok");
+            setProgress(1);
+          } else {
+            // Completed but empty
+            setResult("(empty)");
+            setStatus("No text detected", "warn");
+            setProgress(1);
+          }
+        } else {
+          // Timeout path: show placeholder already; when OCR finishes, update result
+          ocrPromise.then(realText => {
+            if (realText && realText.trim().length) {
+              setResult(realText.trim());
+              setStatus("Done (after timeout)", "ok");
+            } else {
+              setStatus("No text detected (after timeout)", "warn");
+            }
+          }).catch(err => {
+            console.error(err);
+            setStatus("OCR error (after timeout)", "err");
+          });
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
